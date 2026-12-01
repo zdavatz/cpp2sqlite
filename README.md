@@ -39,7 +39,7 @@ _ [BAG FHIR](https://epl.bag.admin.ch) (ndjson, **default ON since 01.06.2026**;
 _ [Refdata Artikel](https://www.refdata.ch/de/artikel/abfrage/artikel-refdatabase-gtin)\
 _ [Refdata Partner](https://www.refdata.ch/de/partner/abfrage/partner-refdatabase-gln)\
 _ [Refdata SAI](https://sai.refdata.ch/download)\
-_ [Swissmedic](https://www.swissmedic.ch/dam/swissmedic/de/dokumente/listen/excel-version_zugelasseneverpackungen.xlsx.download.xlsx/excel-version_zugelasseneverpackungen.xlsx)\
+_ [Swissmedic](https://www.swissmedic.ch/de/therapeutic-products-lists-data/listen-und-verzeichnisse/verzeichnisse-humanarzneimittel.html) (zugelassene Packungen, erweiterte Arzneimittelliste; since the new website of 01.12.2026 the file links are read off this page)\\
 _ [Swissmedic HPC](https://www.swissmedic.ch/swissmedic/de/home/humanarzneimittel/marktueberwachung/health-professional-communication--hpc-.html)\
 _ [Swissmedic Chargenrückrufe](https://www.swissmedic.ch/swissmedic/de/home/humanarzneimittel/marktueberwachung/qualitaetsmaengel-und-chargenrueckrufe/chargenrueckrufe.html)\
 _ [EPha](http://download.epha.ch/data/matrix/matrix.csv)\

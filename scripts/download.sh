@@ -55,6 +55,43 @@ function validate_url() {
   fi
 }
 
+# Swissmedic went live with a new website on 01.12.2026. Every old
+# /dam/swissmedic/... URL answers 404; the lists hang off the page below,
+# linked as /dam/jcr:<uuid>/<name>_de_fr.<hash>.xlsx, and the hash changes with
+# every update - so the URL is read off the page by file name.
+SWISSMEDIC_LISTING_URL="https://www.swissmedic.ch/de/therapeutic-products-lists-data/listen-und-verzeichnisse/verzeichnisse-humanarzneimittel.html"
+
+# swissmedic_list_url <file name>  ->  prints the full download URL, or fails
+function swissmedic_list_url() {
+  local href
+  href=$(wget -q -O - "$SWISSMEDIC_LISTING_URL" \
+    | grep -oiE "href=\"[^\"]*$1[^\"]*\.xlsx\"" | head -1 | sed -E 's/^href="//; s/"$//')
+  [ -n "$href" ] || return 1
+  case "$href" in
+    http*) echo "$href" ;;
+    *) echo "https://www.swissmedic.ch$href" ;;
+  esac
+}
+
+# swissmedic_stand <xlsx>  ->  prints the "Stand / Etat au" date as YYYYMMDD
+# (empty when there is none). The same day the new site went live it served
+# the lists dated 28.02.2026 after the old site had served 31.10.2026, so a
+# download is kept only when it is not older than the file it would replace.
+function swissmedic_stand() {
+  [ -f "$1" ] || return 0
+  unzip -p "$1" xl/sharedStrings.xml 2>/dev/null \
+    | grep -oE 'Stand */ *(Etat|État) au:? *[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}' | head -1 \
+    | grep -oE '[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}' \
+    | awk -F. '{ printf "%04d%02d%02d\n", $3, $2, $1 }'
+}
+
+# swissmedic_older <new> <old>  ->  true when <new> carries an earlier Stand than <old>
+function swissmedic_older() {
+  local n o
+  n=$(swissmedic_stand "$1"); o=$(swissmedic_stand "$2")
+  [ -n "$n" ] && [ -n "$o" ] && [ "$n" -lt "$o" ]
+}
+
 #-------------------------------------------------------------------------------
 # epha no longer needed
 
@@ -66,20 +103,11 @@ fi
 
 if [ $STEP_DOWNLOAD_SWISSMEDIC_PACKAGES ] ; then
 # Needed in AmiKo
-URL="https://www.swissmedic.ch"
-FILE1="$URL/dam/swissmedic/de/dokumente/internetlisten/zugelassene_packungen_human.xlsx.download.xlsx/zugelassene_packungen_ham.xlsx"
+TEMP_FILE=swissmedic_packages_temp.xlsx
+# To be extra cautious remove previously downloaded stuff, so there is no way it ends up being reused
+rm -f $TEMP_FILE
 
-if validate_url $URL && validate_url $FILE1 ; then
-    TEMP_FILE=swissmedic_packages_temp.xlsx
-
-    # To be extra cautious remove previously downloaded stuff, so there is no way it ends up being reused
-    if [ -f $TEMP_FILE ] ; then
-        rm $TEMP_FILE
-    fi
-
-    # By now we know that $FILE1 is available. Try to download it with a different filename, before it can be validated
-    wget -N $FILE1 -O $TEMP_FILE
-
+if FILE1=$(swissmedic_list_url zugelassene-packungen-ham) && wget $FILE1 -O $TEMP_FILE ; then
     # Issue 126 check integrity of downloaded xlsx (ZIP) file
     unzip -t -qq $TEMP_FILE
     retVal=$?
@@ -91,12 +119,20 @@ if validate_url $URL && validate_url $FILE1 ; then
         fi
         echo "Use old file: swissmedic_packages.xlsx"
         rm $TEMP_FILE
+    elif swissmedic_older $TEMP_FILE swissmedic_packages.xlsx ; then
+        echo "WARNING: $FILE1 is dated $(swissmedic_stand $TEMP_FILE), older than swissmedic_packages.xlsx ($(swissmedic_stand swissmedic_packages.xlsx)) - keeping the old file" 1>&2
+        rm $TEMP_FILE
     else
         # Download and validation successful. Give it the intended name, possibly overwriting previous download
         mv -f $TEMP_FILE swissmedic_packages.xlsx
     fi
 else
-    echo "Swissmedic currently not available"
+    rm -f $TEMP_FILE
+    if [ ! -f swissmedic_packages.xlsx ] ; then
+        echo "ERROR: Swissmedic packages list not found on $SWISSMEDIC_LISTING_URL and there is no previous copy" 1>&2
+        exit 1
+    fi
+    echo "WARNING: Swissmedic packages list not found on $SWISSMEDIC_LISTING_URL - keeping swissmedic_packages.xlsx ($(swissmedic_stand swissmedic_packages.xlsx))" 1>&2
 fi
 
 fi
@@ -116,12 +152,16 @@ if [ $STEP_DOWNLOAD_SWISSMEDIC_HAM ] ; then
 # A failure here is a warning, not an abort: this file reaches only pharma,
 # and pharma is not part of the gated amiko_data pipeline. Aborting would let
 # a Swissmedic outage block the whole AiPS build over an input it never reads.
-FILE2="https://www.swissmedic.ch/dam/swissmedic/de/dokumente/internetlisten/erweiterte_ham_ind.xlsx.download.xlsx/Erweiterte_Arzneimittelliste%20HAM.xlsx"
+#
+# Since the new Swissmedic website (01.12.2026) the list is
+# erweiterte-arzneimittelliste-ham_de_fr.<hash>.xlsx on the listing page;
+# the "-oind" variant next to it is the list without indication.
 HAM_FILE="Erweiterte_Arzneimittelliste HAM.xlsx"
 HAM_TEMP=erweiterte_ham_temp.xlsx
 
 rm -f $HAM_TEMP
-if wget $FILE2 -O $HAM_TEMP && unzip -t -qq $HAM_TEMP ; then
+FILE2=$(swissmedic_list_url 'erweiterte-arzneimittelliste-ham_de_fr') || FILE2="$SWISSMEDIC_LISTING_URL (no link)"
+if wget "$FILE2" -O $HAM_TEMP && unzip -t -qq $HAM_TEMP && ! swissmedic_older $HAM_TEMP "$HAM_FILE" ; then
     mv -f $HAM_TEMP "$HAM_FILE"
 else
     rm -f $HAM_TEMP
