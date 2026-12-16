@@ -61,11 +61,24 @@ function validate_url() {
 # every update - so the URL is read off the page by file name.
 SWISSMEDIC_LISTING_URL="https://www.swissmedic.ch/de/therapeutic-products-lists-data/listen-und-verzeichnisse/verzeichnisse-humanarzneimittel.html"
 
-# swissmedic_list_url <file name>  ->  prints the full download URL, or fails
+# swissmedic_list_url <name> [<name> ...]  ->  prints the full download URL of
+# the first name found, or fails.
+#
+# A name is the words of a file name in order. Swissmedic renamed the files
+# twice within a week: "zugelassene-packungen-ham_de_fr.<hash>.xlsx" on
+# 01.12.2026, "Zugelassene_Packungen%20HAM_30112026.<hash>.xlsx" by
+# 16.12.2026. So the words may be separated by any of - _ space or %20, case
+# ignored, and must start the file name (after the last /) - the same rule as
+# aips2sqlite 1.0.6.
 function swissmedic_list_url() {
-  local href
-  href=$(wget -q -O - "$SWISSMEDIC_LISTING_URL" \
-    | grep -oiE "href=\"[^\"]*$1[^\"]*\.xlsx\"" | head -1 | sed -E 's/^href="//; s/"$//')
+  local page name words href
+  page=$(wget -q -O - "$SWISSMEDIC_LISTING_URL") || return 1
+  for name in "$@" ; do
+    words=$(echo "$name" | sed -E 's/[-_ ]+/([-_ ]|%20)+/g')
+    href=$(echo "$page" \
+      | grep -oiE "href=\"[^\"]*/${words}[^\"/]*\.xlsx\"" | head -1 | sed -E 's/^href="//; s/"$//')
+    [ -n "$href" ] && break
+  done
   [ -n "$href" ] || return 1
   case "$href" in
     http*) echo "$href" ;;
@@ -107,7 +120,7 @@ TEMP_FILE=swissmedic_packages_temp.xlsx
 # To be extra cautious remove previously downloaded stuff, so there is no way it ends up being reused
 rm -f $TEMP_FILE
 
-if FILE1=$(swissmedic_list_url zugelassene-packungen-ham) && wget $FILE1 -O $TEMP_FILE ; then
+if FILE1=$(swissmedic_list_url 'zugelassene packungen ham') && wget "$FILE1" -O $TEMP_FILE ; then
     # Issue 126 check integrity of downloaded xlsx (ZIP) file
     unzip -t -qq $TEMP_FILE
     retVal=$?
@@ -154,13 +167,15 @@ if [ $STEP_DOWNLOAD_SWISSMEDIC_HAM ] ; then
 # a Swissmedic outage block the whole AiPS build over an input it never reads.
 #
 # Since the new Swissmedic website (01.12.2026) the list is
-# erweiterte-arzneimittelliste-ham_de_fr.<hash>.xlsx on the listing page;
-# the "-oind" variant next to it is the list without indication.
+# erweiterte-arzneimittelliste-ham_de_fr.<hash>.xlsx on the listing page,
+# by 16.12.2026 Erweiterte_Arzneimittelliste%20HAM_ind_<date>.<hash>.xlsx;
+# the "_oind_" file next to it is the list without indication, which "ham ind"
+# does not match because the words must be separated.
 HAM_FILE="Erweiterte_Arzneimittelliste HAM.xlsx"
 HAM_TEMP=erweiterte_ham_temp.xlsx
 
 rm -f $HAM_TEMP
-FILE2=$(swissmedic_list_url 'erweiterte-arzneimittelliste-ham_de_fr') || FILE2="$SWISSMEDIC_LISTING_URL (no link)"
+FILE2=$(swissmedic_list_url 'erweiterte arzneimittelliste ham ind' 'erweiterte arzneimittelliste ham de fr') || FILE2="$SWISSMEDIC_LISTING_URL (no link)"
 if wget "$FILE2" -O $HAM_TEMP && unzip -t -qq $HAM_TEMP && ! swissmedic_older $HAM_TEMP "$HAM_FILE" ; then
     mv -f $HAM_TEMP "$HAM_FILE"
 else
