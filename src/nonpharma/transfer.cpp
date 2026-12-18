@@ -17,6 +17,7 @@
 #include <boost/algorithm/string.hpp>
 
 #include "transfer.hpp"
+#include "cp1252.hpp"
 
 // #include <libgen.h>     // for basename()
 
@@ -41,9 +42,11 @@ void parseDAT(const std::string &filename) {
         boost::algorithm::trim_left_if(ean13, boost::is_any_of("0"));
         entry.ean13 = ean13;
 
+        // The fixed-width offsets count bytes of the Windows-1252 file, so the
+        // name is cut first and converted to UTF-8 afterwards.
         std::string description = str.substr(10, 50);
         boost::algorithm::trim_right_if(description, boost::is_any_of(" "));
-        entry.description = description;
+        entry.description = CP1252::toUtf8(description);
 
         std::string pexf = str.substr(60, 6);
         std::string ppub = str.substr(66, 6);
