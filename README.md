@@ -163,6 +163,12 @@ The `.zip` archives and the reports go to the local web root, the uncompressed d
 to the ssh targets. The marker files `amiko_update_done` and `sai_non_pharma_done` are
 written last, after everything they refer to is in place.
 
+`nonpharma.db` combines the GS1 firstbase articles with those of the Zur Rose
+article master (`transfer.dat`). That file is Windows-1252; since 18.12.2026
+`nonpharma` converts its German names to UTF-8, so every text column of the
+database is UTF-8. Builds before that date mixed both encodings in
+`trade_item_description_de`.
+
 `CANARY_REGNRS` in `amiko_data` lists registrations that have to survive every build,
 starting with 62069. A missing content html silently drops a whole medicine without
 changing anything structural, so the row floor alone would not catch it.
